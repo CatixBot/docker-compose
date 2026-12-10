@@ -1,0 +1,7 @@
+*
+!Dockerfile
+!container-entrypoint.sh
+!ros_entrypoint.sh
+!workspace.repos
+!dependencies/
+!dependencies/package.xml

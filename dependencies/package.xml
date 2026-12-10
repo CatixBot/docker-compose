@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<!-- Image dependency manifest for rosdep; not part of the model workspace. -->
+<package format="3">
+  <name>catixbot_environment_dependencies</name>
+  <version>0.1.0</version>
+  <description>Dependencies of the CatixBot dev and client images.</description>
+  <maintainer email="catixbot@users.noreply.github.com">CatixBot contributors</maintainer>
+  <license>MIT</license>
+  <exec_depend>rmw_fastrtps_cpp</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>ros2cli</exec_depend>
+  <exec_depend>trajectory_msgs</exec_depend>
+  <exec_depend>control_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend condition="$CATIXBOT_VARIANT == 'dev'">ros_gz</exec_depend>
+  <exec_depend condition="$CATIXBOT_VARIANT == 'dev'">gz_ros2_control</exec_depend>
+  <exec_depend condition="$CATIXBOT_VARIANT == 'dev'">ros2_controllers</exec_depend>
+  <exec_depend condition="$CATIXBOT_VARIANT == 'dev'">xacro</exec_depend>
+  <exec_depend condition="$CATIXBOT_VARIANT == 'dev'">robot_state_publisher</exec_depend>
+  <exec_depend condition="$CATIXBOT_VARIANT == 'dev'">joint_state_publisher_gui</exec_depend>
+  <exec_depend condition="$CATIXBOT_VARIANT == 'dev'">rviz2</exec_depend>
+</package>

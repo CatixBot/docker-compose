@@ -1,0 +1,5 @@
+repositories:
+  3d-printing-model:
+    type: git
+    url: https://github.com/CatixBot/3d-printing-model.git
+    version: f7d6c7a9de13019d97d666bfd79d0d1978fb845e
