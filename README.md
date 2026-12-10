@@ -30,6 +30,11 @@ container and return to your workstation's terminal.
 
 For later sessions, run `./run.sh dev` from the `docker-compose` directory.
 
+To build and view the model, follow the
+[model instructions](https://github.com/CatixBot/3d-printing-model#ros-2-model-preview).
+On a Linux desktop, the launcher forwards the local X11/XWayland display and its
+authorization file so that RViz and joint sliders can open on your workstation.
+
 ## On the robot
 
 Use `client` to publish commands and read ROS 2 messages from the Pi. It provides

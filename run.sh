@@ -46,10 +46,21 @@ if [[ $mode == dev ]]; then
     [[ -d $repositories/3d-printing-model/simulation ]] || \
         fail "Expected model sources at $repositories/3d-printing-model/simulation."
     mounts+=(--mount "type=bind,source=${repositories}/3d-printing-model/simulation,target=/workspace/src")
+    mounts+=(--mount "type=bind,source=${repositories}/3d-printing-model/LICENSE,target=/workspace/LICENSE,readonly")
     for path in build install log; do
         mkdir -p "$directory/.workspace/$path/$architecture"
         mounts+=(--mount "type=bind,source=${directory}/.workspace/${path},target=/workspace/${path}")
     done
+    # Share the local Linux X11/XWayland display for RViz and joint sliders.
+    if [[ ${DISPLAY:-} == :* && -d /tmp/.X11-unix ]]; then
+        mounts+=(--env "DISPLAY=$DISPLAY"
+            --mount type=bind,source=/tmp/.X11-unix,target=/tmp/.X11-unix,readonly)
+        authority=${XAUTHORITY:-$HOME/.Xauthority}
+        if [[ -f $authority && -r $authority ]]; then
+            mounts+=(--env XAUTHORITY=/tmp/catixbot.xauthority
+                --mount "type=bind,source=${authority},target=/tmp/catixbot.xauthority,readonly")
+        fi
+    fi
 fi
 
 terminal=(-i)
