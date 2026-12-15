@@ -2,4 +2,16 @@ repositories:
   3d-printing-model:
     type: git
     url: https://github.com/CatixBot/3d-printing-model.git
-    version: 06985b17dcb7afab104763abc3c25142006e9b13
+    version: 2d323dfedfc75ae4743606090e345aea5f1e529e
+  node-servo-control:
+    type: git
+    url: https://github.com/CatixBot/node-servo-control.git
+    version: 4ce69776ff67a6bbc2d7d3fb9ab31abd99512111
+  ServoCalibrationTool:
+    type: git
+    url: https://github.com/CatixBot/ServoCalibrationTool.git
+    version: 34dde1e40c25438487d4c7b4ab048ac545d56936
+  Messages:
+    type: git
+    url: https://github.com/CatixBot/Messages.git
+    version: c66ca6324a1dc1322db4033dd220a954a5f71cb5

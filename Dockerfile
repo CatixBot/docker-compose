@@ -28,15 +28,12 @@ RUN if id ubuntu &>/dev/null; then userdel ubuntu; fi \
     && printf '"":\n  log-base: /workspace/log/%s\nbuild:\n  build-base: /workspace/build/%s\n  install-base: /workspace/install/%s\n  symlink-install: true\n  executor: sequential\n' \
         "${architecture}" "${architecture}" "${architecture}" > "${COLCON_DEFAULTS_FILE}"
 
-COPY container-entrypoint.sh /usr/local/bin/catixbot-entrypoint
-COPY workspace.repos /opt/catixbot/workspace.repos
-RUN chmod 755 /usr/local/bin/catixbot-entrypoint
-
 WORKDIR /workspace
 ENTRYPOINT ["/usr/local/bin/catixbot-entrypoint"]
 CMD ["bash"]
 
 FROM base AS client
+COPY --chmod=755 container-entrypoint.sh /usr/local/bin/catixbot-entrypoint
 USER catix
 
 FROM base AS dev
@@ -48,4 +45,5 @@ RUN apt-get update \
     && printf 'catix ALL=(ALL) NOPASSWD:ALL\n' > /etc/sudoers.d/catix \
     && chmod 440 /etc/sudoers.d/catix \
     && rm -rf /var/lib/apt/lists/*
+COPY --chmod=755 container-entrypoint.sh /usr/local/bin/catixbot-entrypoint
 USER catix

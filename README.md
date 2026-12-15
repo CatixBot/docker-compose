@@ -1,80 +1,132 @@
-# 🎬 Docker compose
+# CatixBot environment
 
-_Complete the [Docker setup](https://github.com/CatixBot/getting-started-guide#install-docker) on each machine you will use._
+[Install Docker](https://github.com/CatixBot/getting-started-guide#install-docker)
+on each machine first. Commands below run in the workstation terminal or the
+Pi's SSH terminal, outside containers.
 
-This repository provides ROS 2 Jazzy environments for development on your
-workstation and ROS 2 commands on the robot.
+For the first run, download this repository:
 
-The first-run examples keep project repositories together in `~/CatixBot`.
-If you already have this repository, open its directory and run the appropriate
-`./run.sh` command below.
+```bash
+mkdir -p ~/CatixBot
+cd ~/CatixBot
+git clone https://github.com/CatixBot/docker-compose.git
+cd docker-compose
+```
+
+For later sessions, open the existing `docker-compose` directory.
 
 ## On your workstation
 
-Use `dev` to develop and build ROS 2 packages. It includes Gazebo Harmonic for
-simulation work. For the first run, download the container setup and start it
-from your workstation's terminal:
+Start the simulation:
 
 ```bash
-mkdir -p ~/CatixBot
-cd ~/CatixBot
-git clone https://github.com/CatixBot/docker-compose.git
-cd docker-compose
-./run.sh dev
+./run.sh sim
 ```
 
-The script builds the image when needed and opens a ROS 2 shell. Edit model
-sources in `../3d-printing-model/simulation` on your workstation. The same files
-are available in the container at `/workspace/src`. Type `exit` to stop the
-container and return to your workstation's terminal.
+The script prepares the development image, downloads missing project sources,
+builds the packages and opens Gazebo. The robot settles onto the ground.
+On the first run, downloading the image dependencies and building takes longer.
+Press `Ctrl+C` in this terminal to stop it.
 
-For later sessions, run `./run.sh dev` from the `docker-compose` directory.
+In a second workstation terminal, open the same directory and move servo 0
+(the upper joint of the front left leg) to 0.03 radians:
 
-To build and view the model, follow the
-[model instructions](https://github.com/CatixBot/3d-printing-model#ros-2-model-preview).
-On a Linux desktop, the launcher forwards the local X11/XWayland display and its
-authorization file so that RViz and joint sliders can open on your workstation.
+```bash
+./run.sh client ros2 topic pub --once /Catix/Servo catix_messages/msg/ServoState \
+  "{servo_index: 0, rotate_angle: 0.03}"
+```
+
+The node calculates the movement time from the requested angle and configured
+speed. Replace `0.03` with `0.0` to return the joint to zero.
+See the [servo instructions](https://github.com/CatixBot/node-servo-control#usage)
+for joint order, limits and commands for several joints.
+
+To run physics without opening a window, use `./run.sh sim --headless`.
+The graphical mode needs a local Linux desktop with X11/XWayland.
+The [model instructions](https://github.com/CatixBot/3d-printing-model#ros-2-model-preview)
+also explain the RViz preview and CAD files.
 
 ## On the robot
 
-Use `client` to publish commands and read ROS 2 messages from the Pi. It provides
-the ROS 2 command-line tools without Gazebo.
 [Connect to the Pi over SSH](https://github.com/CatixBot/getting-started-guide#connect-to-the-robot),
-then run this first-time setup in its SSH terminal:
+download this repository as shown above, then start the servo node in its SSH terminal:
 
 ```bash
-mkdir -p ~/CatixBot
-cd ~/CatixBot
-git clone https://github.com/CatixBot/docker-compose.git
-cd docker-compose
-./run.sh client
+./run.sh robot
 ```
 
-This opens a ROS 2 shell on the Pi. Type `exit` to stop the container and return
-to the Pi's SSH terminal. For later sessions, run `./run.sh client` from the
-`docker-compose` directory.
+This uses the lightweight `client` image without Gazebo. It builds the servo
+package and messages on first use and grants the container access to `/dev/i2c-1`.
+I2C must be enabled on the Pi; the guide's first-boot configuration enables it.
+
+Movement commands are accepted after all eight servos are calibrated. Follow the
+[calibration instructions](https://github.com/CatixBot/node-servo-control#calibration).
+After calibrating, save the values from a second terminal on the Pi:
+
+```bash
+./run.sh client ros2 service call /servo_node/save_calibration std_srvs/srv/Trigger "{}"
+```
+
+`./run.sh robot` loads `calibration/servo-calibration.yaml` on its next start.
+To start with a different calibration file, pass it explicitly:
+
+```bash
+./run.sh robot --config servo-calibration.yaml
+```
+
+Press `Ctrl+C` in the launching terminal to stop the node. Physical hardware and
+the Pi 3B runtime have not yet been validated on a robot.
+
+To send commands from the Pi to a simulation on the workstation, use `client`
+with the same ROS domain on both machines. It prepares the shared message types
+automatically. The one-servo command above works on either machine.
+
+## Development and command shells
+
+| Command | Purpose |
+| --- | --- |
+| `./run.sh dev` | Development shell with the model, servo sources and ROS tools |
+| `./run.sh calibrate-servos` | Calibrate the physical servos from the workstation |
+| `./run.sh client` | Command shell with shared message types, without Gazebo |
+| `./run.sh dev COMMAND ...` | Run a development command, such as `colcon test` |
+| `./run.sh client COMMAND ...` | Run a ROS command and exit |
+
+Type `exit` to leave a shell. `sim` uses the same image as `dev`; `robot` uses
+the same image as `client`.
 
 <details>
-<summary>Working with sources and running commands</summary>
+<summary>Sources, builds and networking</summary>
 
-The launcher uses `../3d-printing-model` if it already exists, preserving its
-checkout and edits. Otherwise it downloads the exact revision in
-[workspace.repos](workspace.repos), so a fresh checkout starts from a known version.
-Only its `simulation/` directory is included in the workspace.
+Missing repositories are downloaded from [workspace.repos](workspace.repos).
+Existing checkouts keep their branches and edits. The workspace includes only
+the packages needed for each command. `calibrate-servos` includes the
+calibration tool and shared messages.
+Edit these sources on the host; they are mounted under `/workspace/src`.
 
-Build results stay in `.workspace/`, separately for amd64 and arm64, to keep
-artifacts from different architectures apart.
+Build results stay in `.workspace/`, separated by architecture and environment.
+The lightweight environment builds one compiler job at a time to limit memory use.
+Source revision changes do not rebuild the environment image.
 
-To run a command without opening a shell, pass it after `dev` or `client`.
-For example, list the model packages visible in the development workspace:
+Both machines use ROS domain `62` by default. To change it, set `ROS_DOMAIN_ID`
+to the same value when running the launcher on each machine.
+The script uses the local Docker daemon; run it over SSH on the Pi when needed.
+Docker SSH contexts can still be used to inspect its containers remotely.
+
+</details>
+
+<details>
+<summary>Launcher tests</summary>
+
+[The tests](test/test_launcher.py) check which sources, files and devices
+`run.sh` passes to Docker. They use a stand-in for Docker and run on the host
+with Python 3.
 
 ```bash
-./run.sh dev colcon list
+python3 -m unittest discover -s test -p test_launcher.py
 ```
 
-Both environments use ROS domain `62` by default. To use a different domain,
-set `ROS_DOMAIN_ID` to the same value on both machines when running the launcher.
-Matching domains allow their ROS 2 nodes to discover each other on the network.
+Tests that rely on a particular display or I2C device state skip when that
+condition is absent.
 
 </details>
 
