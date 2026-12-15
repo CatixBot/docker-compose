@@ -2,7 +2,7 @@ repositories:
   3d-printing-model:
     type: git
     url: https://github.com/CatixBot/3d-printing-model.git
-    version: 2d323dfedfc75ae4743606090e345aea5f1e529e
+    version: 90a588fd90ce12943322cadeb6383e7ced4255bd
   node-servo-control:
     type: git
     url: https://github.com/CatixBot/node-servo-control.git
