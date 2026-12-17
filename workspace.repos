@@ -6,11 +6,11 @@ repositories:
   node-servo-control:
     type: git
     url: https://github.com/CatixBot/node-servo-control.git
-    version: 56b98ca9765538158f242b8fa1015e7c1eee572d
+    version: bc8f4c9f8f37343d325b0ed84fbf7e3b902e28bb
   ServoCalibrationTool:
     type: git
     url: https://github.com/CatixBot/ServoCalibrationTool.git
-    version: 34dde1e40c25438487d4c7b4ab048ac545d56936
+    version: ae6a5393785600df43b7d42e1b3ece193e22e1e4
   Messages:
     type: git
     url: https://github.com/CatixBot/Messages.git
