@@ -78,8 +78,17 @@ Press `Ctrl+C` in the launching terminal to stop the node. Physical hardware and
 the Pi 3B runtime have not yet been validated on a robot.
 
 To send commands from the Pi to a simulation on the workstation, use `client`
-with the same ROS domain on both machines. It prepares the shared message types
-automatically. The one-servo command above works on either machine.
+with the same ROS domain on both machines. Run this from the `docker-compose`
+directory on the Pi.
+
+```bash
+./run.sh client ros2 topic pub --once --keep-alive 3 /Catix/Servo \
+  catix_messages/msg/ServoState "{servo_index: 0, rotate_angle: 0.03}"
+```
+
+`--keep-alive 3` keeps the publisher alive for three seconds after sending the
+single command, giving ROS 2 more time to deliver it over Wi-Fi. Run the same
+command with `0.0` in place of `0.03` to return the joint to zero.
 
 ## Development and command shells
 
