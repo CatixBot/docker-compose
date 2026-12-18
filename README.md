@@ -46,6 +46,26 @@ The graphical mode needs a local Linux desktop with X11/XWayland.
 The [model instructions](https://github.com/CatixBot/3d-printing-model#ros-2-model-preview)
 also explain the RViz preview and CAD files.
 
+### Locomotion
+
+Build the locomotion package from `docker-compose` before starting Gazebo.
+
+```bash
+./run.sh dev colcon build --packages-up-to catix_kinematics
+```
+
+Start `./run.sh sim` (or `./run.sh sim --headless`). In another terminal,
+launch the kinematics and locomotion nodes using the same ROS domain.
+
+```bash
+./run.sh dev ros2 launch catix_kinematics locomotion.launch.py
+```
+
+For standing, walking and turning commands, follow the
+[locomotion instructions](https://github.com/CatixBot/KinematicsNode#run-locomotion).
+Run the ROS service commands through `./run.sh client`. The optional
+`enable_cmd_vel:=true` launch argument enables Twist control.
+
 ## On the robot
 
 [Connect to the Pi over SSH](https://github.com/CatixBot/getting-started-guide#connect-to-the-robot),
@@ -94,7 +114,7 @@ command with `0.0` in place of `0.03` to return the joint to zero.
 
 | Command | Purpose |
 | --- | --- |
-| `./run.sh dev` | Development shell with the model, servo sources and ROS tools |
+| `./run.sh dev` | Development shell with model, servo and locomotion sources and ROS tools |
 | `./run.sh calibrate-servos` | Calibrate the physical servos from the workstation |
 | `./run.sh client` | Command shell with shared message types, without Gazebo |
 | `./run.sh dev COMMAND ...` | Run a development command, such as `colcon test` |

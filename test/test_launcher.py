@@ -21,7 +21,7 @@ class LauncherTest(unittest.TestCase):
             shutil.copy2(ROOT / name, self.repo / name)
         shutil.copytree(ROOT / 'dependencies', self.repo / 'dependencies')
         for package in ('Messages', 'node-servo-control/servo_node', '3d-printing-model/simulation',
-                        'ServoCalibrationTool'):
+                        'ServoCalibrationTool', 'KinematicsNode/ros2', 'KinematicsNode/msg'):
             path = self.root / package
             path.mkdir(parents=True)
             (path / 'package.xml').write_text('<package/>')
@@ -79,6 +79,21 @@ elif args[:2] == ['buildx', 'build']:
         self.assertNotIn('--device', runtime)
         self.assertNotIn('--privileged', runtime)
         self.assertNotIn('DISPLAY', ' '.join(runtime))
+        self.assertNotIn('/workspace/src/catix_kinematics', ' '.join(runtime))
+
+    def test_dev_mounts_ros2_kinematics_and_shared_messages(self):
+        result = self.run_launcher('dev', 'colcon', 'list')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        prepare = next(c for c in self.calls() if '--prepare-workspace' in c)
+        self.assertEqual(prepare[prepare.index('--prepare-workspace')+1:],
+                         ['Messages', 'node-servo-control', '3d-printing-model',
+                          'KinematicsNode', 'ServoCalibrationTool'])
+        runtime = self.calls()[-1]
+        self.assertIn(f'type=bind,source={self.root}/KinematicsNode/ros2,target=/workspace/src/catix_kinematics', runtime)
+        self.assertIn(f'type=bind,source={self.root}/Messages,target=/workspace/src/catix_messages', runtime)
+        self.assertNotIn('KinematicsNode/msg', ' '.join(runtime))
+        self.assertNotIn(f'source={self.root}/KinematicsNode,target=', ' '.join(runtime))
+        self.assertEqual(runtime[-2:], ['colcon', 'list'])
 
     def test_client_has_messages_without_cloning_model_or_servo_sources(self):
         result = self.run_launcher('client', 'ros2', 'interface', 'show', 'catix_messages/msg/ServoState')
@@ -89,6 +104,7 @@ elif args[:2] == ['buildx', 'build']:
         self.assertIn('catixbot:client-amd64', runtime)
         self.assertIn('/.workspace/client/install', ' '.join(runtime))
         self.assertNotIn('/workspace/src/servo_node', ' '.join(runtime))
+        self.assertNotIn('/workspace/src/catix_kinematics', ' '.join(runtime))
         self.assertEqual(runtime[-4:], ['ros2', 'interface', 'show', 'catix_messages/msg/ServoState'])
 
     def test_manifest_update_does_not_rebuild_image_or_change_checkout(self):

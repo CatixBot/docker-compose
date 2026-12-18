@@ -14,4 +14,8 @@ repositories:
   Messages:
     type: git
     url: https://github.com/CatixBot/Messages.git
-    version: c66ca6324a1dc1322db4033dd220a954a5f71cb5
+    version: 79703bba7e0ea1075679a6bfda40593c619976d9
+  KinematicsNode:
+    type: git
+    url: https://github.com/CatixBot/KinematicsNode.git
+    version: f2cc1d5c2ba8dfc4fb2c61d166a8ea41cd270565

@@ -116,6 +116,10 @@ if [[ $mode == dev || $mode == sim ]]; then
     package_sources+=(3d-printing-model/simulation)
     package_names+=(catixbot_description)
 fi
+if [[ $mode == dev ]]; then
+    package_sources+=(KinematicsNode/ros2)
+    package_names+=(catix_kinematics)
+fi
 if [[ $mode == calibrate-servos || ( $mode == dev && -f $repositories/ServoCalibrationTool/package.xml ) ]]; then
     package_sources+=(ServoCalibrationTool)
     package_names+=(servo_calibration_tool)
