@@ -54,8 +54,11 @@ Build the locomotion package from `docker-compose` before starting Gazebo.
 ./run.sh dev colcon build --packages-up-to catix_kinematics
 ```
 
-Start `./run.sh sim` (or `./run.sh sim --headless`). In another terminal,
-launch the kinematics and locomotion nodes using the same ROS domain.
+Start `./run.sh sim` (or `./run.sh sim --headless`).
+Use the [standing pose service](https://github.com/CatixBot/node-servo-control#standing-pose)
+through `./run.sh client` and wait for the robot to stand.
+In another terminal, launch the kinematics and locomotion nodes using the
+same ROS domain.
 
 ```bash
 ./run.sh dev ros2 launch catix_kinematics locomotion.launch.py

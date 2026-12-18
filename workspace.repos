@@ -18,4 +18,4 @@ repositories:
   KinematicsNode:
     type: git
     url: https://github.com/CatixBot/KinematicsNode.git
-    version: f2cc1d5c2ba8dfc4fb2c61d166a8ea41cd270565
+    version: 51df824cb3e376cee56d9127cf83ec230c37a066
