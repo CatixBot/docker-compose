@@ -5,14 +5,16 @@ fail() { echo "Error: $*" >&2; exit 1; }
 usage() {
     cat <<'HELP'
 Usage: ./run.sh [dev|client] [COMMAND [ARG...]]
-       ./run.sh sim [--headless]
+       ./run.sh sim [--headless] [--keyboard]
        ./run.sh calibrate-servos
-       ./run.sh robot [--config FILE]
+       ./run.sh robot [--locomotion] [--config FILE]
   dev     Development shell or command, with the full simulation workspace.
   client  ROS command shell or command, with the shared message types.
   sim     Build the workspace and start Gazebo using the dev image.
+          --keyboard also starts locomotion and keyboard control.
   calibrate-servos  Open the calibration window for physical servos.
   robot   Build and start the servo node using the client image and local I2C.
+          --locomotion also starts kinematics, locomotion and the velocity adapter.
 HELP
 }
 mode=${1:-dev}
@@ -30,14 +32,32 @@ case "$mode" in
 esac
 
 headless=false
+keyboard=false
+locomotion=false
 config=
 case "$mode" in
     sim)
-        if [[ ${1:-} == --headless ]]; then headless=true; shift; fi
-        [[ $# -eq 0 ]] || fail 'Usage: ./run.sh sim [--headless]' ;;
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --headless) headless=true ;;
+                --keyboard) keyboard=true ;;
+                *) fail 'Usage: ./run.sh sim [--headless] [--keyboard]' ;;
+            esac
+            shift
+        done
+        if $keyboard; then
+            [[ -t 0 && -t 1 ]] || fail 'Keyboard control needs an interactive terminal.'
+        fi ;;
     robot)
-        if [[ ${1:-} == --config && $# -eq 2 ]]; then config=$2; shift 2; fi
-        [[ $# -eq 0 ]] || fail 'Usage: ./run.sh robot [--config FILE]' ;;
+        while [[ $# -gt 0 ]]; do
+            case "$1" in
+                --locomotion) locomotion=true; shift ;;
+                --config)
+                    [[ $# -ge 2 && -n $2 ]] || fail 'Usage: ./run.sh robot [--locomotion] [--config FILE]'
+                    config=$2; shift 2 ;;
+                *) fail 'Usage: ./run.sh robot [--locomotion] [--config FILE]' ;;
+            esac
+        done ;;
     calibrate-servos)
         [[ $# -eq 0 ]] || fail 'Usage: ./run.sh calibrate-servos' ;;
 esac
@@ -70,6 +90,9 @@ if [[ $mode == calibrate-servos ]]; then
 fi
 runtime=()
 [[ $mode != sim ]] || runtime+=(--name "catixbot-sim-${ROS_DOMAIN_ID:-62}")
+if $keyboard; then
+    runtime+=(--env ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST)
+fi
 if [[ $mode == robot ]]; then
     [[ -c /dev/i2c-1 ]] || fail 'I2C is unavailable. Enable I2C on the Pi and reboot before running the robot.'
     [[ -r /dev/i2c-1 && -w /dev/i2c-1 ]] || \
@@ -78,7 +101,11 @@ if [[ $mode == robot ]]; then
     if [[ -n $config ]]; then
         [[ -f $config && -r $config ]] || fail "Cannot read servo configuration: $config"
         runtime+=(--mount "type=bind,source=$(realpath -- "$config"),target=/config/servo.yaml,readonly")
-        set -- --params-file /config/servo.yaml
+        if $locomotion; then
+            set -- config:=/config/servo.yaml
+        else
+            set -- --params-file /config/servo.yaml
+        fi
     fi
 fi
 
@@ -93,7 +120,7 @@ variant=client
 image="catixbot:${variant}-${architecture}"
 signature=$(
     cd -- "$directory"
-    { sha256sum Dockerfile container-entrypoint.sh dependencies/package.xml .dockerignore;
+    { sha256sum Dockerfile container-entrypoint.sh keyboard-simulation.py robot.launch.py dependencies/package.xml .dockerignore;
       id -u; id -g; } | sha256sum
 )
 signature=${signature%% *}
@@ -112,11 +139,11 @@ if [[ $mode == dev || $mode == sim || $mode == robot ]]; then
     package_sources+=(node-servo-control/servo_node)
     package_names+=(servo_node)
 fi
-if [[ $mode == dev || $mode == sim ]]; then
+if [[ $mode == dev || $mode == sim ]] || $locomotion; then
     package_sources+=(3d-printing-model/simulation)
     package_names+=(catixbot_description)
 fi
-if [[ $mode == dev ]]; then
+if [[ $mode == dev ]] || $keyboard || $locomotion; then
     package_sources+=(KinematicsNode/ros2)
     package_names+=(catix_kinematics)
 fi
@@ -140,7 +167,7 @@ for i in "${!package_sources[@]}"; do
     fi
     mounts+=(--mount "type=bind,source=${source},target=/workspace/src/${package_names[i]}")
 done
-if [[ $mode == dev || $mode == sim ]]; then
+if [[ $mode == dev || $mode == sim ]] || $locomotion; then
     mounts+=(--mount "type=bind,source=${repositories}/3d-printing-model/LICENSE,target=/workspace/src/LICENSE,readonly")
 fi
 # Keep the lightweight build separate from the dev build, including CMake options.
@@ -161,7 +188,9 @@ if [[ $variant == dev && $headless == false && ${DISPLAY:-} == :* && -d /tmp/.X1
 fi
 if [[ $mode == sim ]]; then
     if $headless; then set -- gui:=false; else set -- gui:=true; fi
+    if $keyboard; then set -- --keyboard "$@"; fi
 fi
+if $locomotion; then set -- --locomotion "$@"; fi
 terminal=(-i)
 if [[ -t 0 && -t 1 ]]; then terminal+=(-t); fi
 exec docker run --rm --init "${terminal[@]}" --network host \

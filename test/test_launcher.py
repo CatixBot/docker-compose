@@ -1,6 +1,7 @@
 """Exercise launcher decisions without building images or contacting hardware."""
 import json
 import os
+import pty
 from pathlib import Path
 import shutil
 import subprocess
@@ -17,7 +18,7 @@ class LauncherTest(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.repo = self.root / 'docker-compose'
         self.repo.mkdir()
-        for name in ('run.sh', 'Dockerfile', 'container-entrypoint.sh', 'workspace.repos', '.dockerignore'):
+        for name in ('run.sh', 'Dockerfile', 'container-entrypoint.sh', 'keyboard-simulation.py', 'robot.launch.py', 'workspace.repos', '.dockerignore'):
             shutil.copy2(ROOT / name, self.repo / name)
         shutil.copytree(ROOT / 'dependencies', self.repo / 'dependencies')
         for package in ('Messages', 'node-servo-control/servo_node', '3d-printing-model/simulation',
@@ -80,6 +81,29 @@ elif args[:2] == ['buildx', 'build']:
         self.assertNotIn('--privileged', runtime)
         self.assertNotIn('DISPLAY', ' '.join(runtime))
         self.assertNotIn('/workspace/src/catix_kinematics', ' '.join(runtime))
+
+    def test_keyboard_simulation_uses_local_discovery_and_mounts_kinematics(self):
+        master, slave = pty.openpty()
+        try:
+            result = subprocess.run(['bash', str(self.repo/'run.sh'), 'sim', '--headless', '--keyboard'],
+                                    env=self.env, stdin=slave, stdout=slave, stderr=subprocess.PIPE,
+                                    text=True, timeout=20)
+        finally:
+            os.close(slave)
+            os.close(master)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        prepare = next(c for c in self.calls() if '--prepare-workspace' in c)
+        self.assertEqual(prepare[-4:], ['Messages', 'node-servo-control', '3d-printing-model', 'KinematicsNode'])
+        runtime = self.calls()[-1]
+        self.assertIn('ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST', runtime)
+        self.assertIn('/workspace/src/catix_kinematics', ' '.join(runtime))
+        self.assertEqual(runtime[-4:], ['catixbot:dev-amd64', '--run', '--keyboard', 'gui:=false'])
+
+    def test_keyboard_simulation_requires_terminal(self):
+        result = self.run_launcher('sim', '--headless', '--keyboard')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('interactive terminal', result.stderr)
+        self.assertEqual(self.calls(), [])
 
     def test_dev_mounts_ros2_kinematics_and_shared_messages(self):
         result = self.run_launcher('dev', 'colcon', 'list')
@@ -173,6 +197,23 @@ elif args[:2] == ['buildx', 'build']:
         self.assertEqual(runtime[-4:], ['catixbot:client-amd64', '--run', '--params-file', '/config/servo.yaml'])
         self.assertNotIn('--privileged', runtime)
         self.assertNotIn('/workspace/src/catixbot_description', ' '.join(runtime))
+
+    @unittest.skipUnless(Path('/dev/i2c-1').is_char_device(), 'requires an I2C device or a harmless /dev/null fixture')
+    def test_robot_locomotion_uses_client_image_with_all_control_packages(self):
+        config = self.root/'calibration.yaml'
+        config.write_text('servo_node: {}')
+        result = self.run_launcher('robot', '--config', str(config), '--locomotion')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        prepare = next(c for c in self.calls() if '--prepare-workspace' in c)
+        self.assertEqual(prepare[-4:], ['Messages', 'node-servo-control', '3d-printing-model', 'KinematicsNode'])
+        runtime = self.calls()[-1]
+        self.assertEqual(runtime[-4:], ['catixbot:client-amd64', '--run', '--locomotion', 'config:=/config/servo.yaml'])
+        self.assertIn('/workspace/src/catix_kinematics', ' '.join(runtime))
+        self.assertIn('/workspace/src/catixbot_description', ' '.join(runtime))
+        self.assertIn('/workspace/src/LICENSE,readonly', ' '.join(runtime))
+        self.assertIn('--device', runtime)
+        self.assertNotIn('DISPLAY', ' '.join(runtime))
+        self.assertNotIn('--privileged', runtime)
 
     @unittest.skipIf(Path('/dev/i2c-1').is_char_device(), 'requires a host without I2C')
     def test_missing_i2c_is_reported_before_building_or_downloading(self):

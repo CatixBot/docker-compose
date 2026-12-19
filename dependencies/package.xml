@@ -12,6 +12,7 @@
   <exec_depend>trajectory_msgs</exec_depend>
   <exec_depend>control_msgs</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>teleop_twist_keyboard</exec_depend>
   <exec_depend condition="$CATIXBOT_VARIANT == 'dev'">ros_gz</exec_depend>
   <exec_depend condition="$CATIXBOT_VARIANT == 'dev'">gz_ros2_control</exec_depend>
   <exec_depend condition="$CATIXBOT_VARIANT == 'dev'">ros2_controllers</exec_depend>

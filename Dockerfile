@@ -34,6 +34,7 @@ CMD ["bash"]
 
 FROM base AS client
 COPY --chmod=755 container-entrypoint.sh /usr/local/bin/catixbot-entrypoint
+COPY robot.launch.py /usr/local/share/catixbot/robot.launch.py
 USER catix
 
 FROM base AS dev
@@ -46,4 +47,5 @@ RUN apt-get update \
     && chmod 440 /etc/sudoers.d/catix \
     && rm -rf /var/lib/apt/lists/*
 COPY --chmod=755 container-entrypoint.sh /usr/local/bin/catixbot-entrypoint
+COPY keyboard-simulation.py /usr/local/bin/catixbot-keyboard-simulation.py
 USER catix

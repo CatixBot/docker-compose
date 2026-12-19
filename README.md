@@ -28,18 +28,16 @@ builds the packages and opens Gazebo. The robot settles onto the ground.
 On the first run, downloading the image dependencies and building takes longer.
 Press `Ctrl+C` in this terminal to stop it.
 
-In a second workstation terminal, open the same directory and move servo 0
-(the upper joint of the front left leg) to 0.03 radians:
+For interactive walking and turning, use `./run.sh sim --keyboard`
+(add `--headless` for physics without a window).
+Follow the [keyboard instructions](https://github.com/CatixBot/getting-started-guide#run-the-simulation)
+for the keys. This starts Gazebo, stands the robot up and runs locomotion and
+keyboard control together. ROS discovery is limited to the workstation in this
+mode, so the automatic standing command cannot reach a robot on the network.
+Gazebo and locomotion logs are stored in `.workspace/log/keyboard-sim-*`.
 
-```bash
-./run.sh client ros2 topic pub --once /Catix/Servo catix_messages/msg/ServoState \
-  "{servo_index: 0, rotate_angle: 0.03}"
-```
-
-The node calculates the movement time from the requested angle and configured
-speed. Replace `0.03` with `0.0` to return the joint to zero.
-See the [servo instructions](https://github.com/CatixBot/node-servo-control#usage)
-for joint order, limits and commands for several joints.
+For individual joint commands, see the
+[servo instructions](https://github.com/CatixBot/node-servo-control#usage).
 
 To run physics without opening a window, use `./run.sh sim --headless`.
 The graphical mode needs a local Linux desktop with X11/XWayland.
@@ -67,7 +65,8 @@ same ROS domain.
 For standing, walking and turning commands, follow the
 [locomotion instructions](https://github.com/CatixBot/KinematicsNode#run-locomotion).
 Run the ROS service commands through `./run.sh client`. The optional
-`enable_cmd_vel:=true` launch argument enables Twist control.
+`enable_cmd_vel:=true` launch argument enables Twist control. For physical
+locomotion, use the Raspberry Pi's [robot mode](#on-the-robot).
 
 ## On the robot
 
@@ -78,9 +77,10 @@ download this repository as shown above, then start the servo node in its SSH te
 ./run.sh robot
 ```
 
-This uses the lightweight `client` image without Gazebo. It builds the servo
-package and messages on first use and grants the container access to `/dev/i2c-1`.
+This uses the lightweight `client` image. It builds the servo package and messages
+on first use and grants the container access to `/dev/i2c-1`.
 I2C must be enabled on the Pi; the guide's first-boot configuration enables it.
+Use this mode when calibrating the servos.
 
 Movement commands are accepted after all eight servos are calibrated. Follow the
 [calibration instructions](https://github.com/CatixBot/node-servo-control#calibration).
@@ -97,8 +97,30 @@ To start with a different calibration file, pass it explicitly:
 ./run.sh robot --config servo-calibration.yaml
 ```
 
-Press `Ctrl+C` in the launching terminal to stop the node. Physical hardware and
-the Pi 3B runtime have not yet been validated on a robot.
+After calibration, stop the servo node with `Ctrl+C` and start the complete
+robot control stack on the Pi.
+
+```bash
+./run.sh robot --locomotion
+```
+
+This reuses the `client` image and sequential build. It adds the kinematics,
+locomotion and velocity adapter nodes and loads the joint limit configuration
+from `catixbot_description`. That package only installs the model files during
+its build; the client image does not install Gazebo or the graphical tools.
+All control nodes run together on the Pi with real-time clocks. The workstation
+publishes velocity commands. For calibration overrides, you can also use
+`./run.sh robot --locomotion --config servo-calibration.yaml`.
+
+Follow the [hardware workflow](https://github.com/CatixBot/getting-started-guide#start-locomotion)
+for standing and keyboard control. Stop locomotion and support the body before
+pressing `Ctrl+C` in the Pi's terminal to stop the stack. The Pi 3B client has
+been tested with Gazebo; full physical robot movement still needs verification.
+
+If workstation commands cannot reach the robot, run `./run.sh client ros2 node list`
+in the workstation's `docker-compose` directory. If `/servo_node` is missing,
+check that the robot control stack is running on the Pi and both machines are on the
+same local network and ROS domain.
 
 To send commands from the Pi to a simulation on the workstation, use `client`
 with the same ROS domain on both machines. Run this from the `docker-compose`
@@ -112,6 +134,75 @@ directory on the Pi.
 `--keep-alive 3` keeps the publisher alive for three seconds after sending the
 single command, giving ROS 2 more time to deliver it over Wi-Fi. Run the same
 command with `0.0` in place of `0.03` to return the joint to zero.
+
+## Docker setup and troubleshooting
+
+<details>
+<summary>If Docker does not start</summary>
+
+On the machine where Docker failed to start, check the `docker` service.
+
+```bash
+systemctl status docker
+```
+
+If `docker` has failed, view its logs.
+
+```bash
+journalctl -fu docker
+```
+
+</details>
+
+<details>
+<summary>Installation options</summary>
+
+From the `getting-started-guide` directory, run `sudo ./setup.sh --check` to verify
+an existing installation without changing it. The check reports the Docker,
+Compose and Buildx versions and checks that TCP port 2375 is closed.
+If you run `setup.sh` from a root shell on the Raspberry Pi, specify the
+robot account with `./setup.sh --user catix`.
+
+On the Raspberry Pi, you can also refresh Docker group permissions with
+`sudo reboot`. Reconnect over SSH when the Raspberry Pi is ready.
+
+</details>
+
+<details>
+<summary>Manage Docker from your workstation</summary>
+
+Use a Docker SSH context to inspect the Pi's containers from your workstation.
+After installing Docker on the workstation and the Raspberry Pi, run the
+commands below in the workstation terminal. Replace `01` with your robot's
+serial number in the hostname and Docker context name.
+
+If you do not have an SSH key yet, create one with `ssh-keygen -t ed25519`
+before the following commands. The key lets Docker connect over SSH without
+asking for a password each time.
+
+```bash
+ssh-copy-id catix@catix-01.local
+docker context create catix-01 --docker host=ssh://catix@catix-01.local
+docker --context catix-01 info --format '{{.Name}}'
+docker --context catix-01 ps
+```
+
+Password login remains available. No Docker TCP port is needed.
+
+</details>
+
+### Set up VS Code (optional)
+
+Use VS Code to edit project files and manage containers. You can open local
+checkouts on your workstation or connect to the Pi to work with its files.
+
+1. Install the latest version of [VS Code](https://code.visualstudio.com/)
+2. To edit files on the Pi over SSH, add the [Remote Development](https://marketplace.visualstudio.com/items?itemName=ms-vscode-remote.vscode-remote-extensionpack) extension set
+3. To manage containers in VS Code, add the [Docker](https://marketplace.visualstudio.com/items?itemName=ms-azuretools.vscode-docker) extension
+4. When working on the Pi, connect using [Remote-SSH](https://code.visualstudio.com/docs/remote/ssh).
+   Use the Remote-SSH terminal to run Docker commands on the Raspberry Pi.
+   Install the Docker extension in the Remote-SSH workspace.
+5. Open the Docker view to manage images and containers on the Raspberry Pi.
 
 ## Development and command shells
 

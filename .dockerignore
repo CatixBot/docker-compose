@@ -1,6 +1,8 @@
 *
 !Dockerfile
 !container-entrypoint.sh
+!keyboard-simulation.py
+!robot.launch.py
 !ros_entrypoint.sh
 !dependencies/
 !dependencies/package.xml

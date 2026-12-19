@@ -53,6 +53,12 @@ load_workspace() {
 }
 case "${CATIXBOT_MODE:-dev}" in
     sim)
+        if [[ ${1:-} == --keyboard ]]; then
+            shift
+            colcon build --packages-up-to catix_kinematics >&2
+            load_workspace
+            exec python3 /usr/local/bin/catixbot-keyboard-simulation.py "$@"
+        fi
         colcon build --packages-up-to catixbot_description >&2
         load_workspace
         exec ros2 launch catixbot_description gazebo.launch.py "$@" ;;
@@ -64,12 +70,22 @@ case "${CATIXBOT_MODE:-dev}" in
         # A Pi 3B has 1 GB RAM: build only its packages, one compiler at a time.
         export CMAKE_BUILD_PARALLEL_LEVEL=1 MAKEFLAGS=-j1
         package=catix_messages
-        [[ $CATIXBOT_MODE == robot ]] && package=servo_node
+        if [[ $CATIXBOT_MODE == robot ]]; then
+            package=servo_node
+            if [[ ${1:-} == --locomotion ]]; then
+                shift
+                package=catix_kinematics
+            fi
+        fi
         colcon build --packages-up-to "$package" --cmake-args -DBUILD_TESTING=OFF >&2
         load_workspace
         if [[ $CATIXBOT_MODE == robot ]]; then
-            config="$(ros2 pkg prefix servo_node)/share/servo_node/config/servos.yaml"
             calibration=/calibration/servo-calibration.yaml
+            if [[ $package == catix_kinematics ]]; then
+                exec ros2 launch /usr/local/share/catixbot/robot.launch.py "$@" \
+                    backend:=hardware calibration_file:="$calibration"
+            fi
+            config="$(ros2 pkg prefix servo_node)/share/servo_node/config/servos.yaml"
             if [[ $# -eq 0 && -f $calibration ]]; then
                 set -- --params-file "$calibration"
             fi
