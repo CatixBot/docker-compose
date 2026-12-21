@@ -18,7 +18,7 @@ class LauncherTest(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.repo = self.root / 'docker-compose'
         self.repo.mkdir()
-        for name in ('run.sh', 'Dockerfile', 'container-entrypoint.sh', 'keyboard-simulation.py', 'robot.launch.py', 'workspace.repos', '.dockerignore'):
+        for name in ('run.sh', 'Dockerfile', 'container-entrypoint.sh', 'keyboard-simulation.py', 'keyboard-control.py', 'robot.launch.py', 'workspace.repos', '.dockerignore'):
             shutil.copy2(ROOT / name, self.repo / name)
         shutil.copytree(ROOT / 'dependencies', self.repo / 'dependencies')
         for package in ('Messages', 'node-servo-control/servo_node', '3d-printing-model/simulation',
@@ -104,6 +104,23 @@ elif args[:2] == ['buildx', 'build']:
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('interactive terminal', result.stderr)
         self.assertEqual(self.calls(), [])
+
+    def test_keyboard_client_uses_lightweight_image(self):
+        master, slave = pty.openpty()
+        try:
+            result = subprocess.run(['bash', str(self.repo/'run.sh'), 'keyboard'], env=self.env,
+                                    stdin=slave, stdout=slave, stderr=subprocess.PIPE,
+                                    text=True, timeout=20)
+        finally:
+            os.close(slave)
+            os.close(master)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        prepare = next(c for c in self.calls() if '--prepare-workspace' in c)
+        self.assertEqual(prepare[-1:], ['Messages'])
+        runtime = self.calls()[-1]
+        self.assertEqual(runtime[-4:], ['catixbot:client-amd64', '--run', 'python3',
+                                       '/usr/local/bin/catixbot-keyboard-control.py'])
+        self.assertNotIn('--device', runtime)
 
     def test_dev_mounts_ros2_kinematics_and_shared_messages(self):
         result = self.run_launcher('dev', 'colcon', 'list')

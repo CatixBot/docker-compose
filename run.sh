@@ -6,12 +6,14 @@ usage() {
     cat <<'HELP'
 Usage: ./run.sh [dev|client] [COMMAND [ARG...]]
        ./run.sh sim [--headless] [--keyboard]
+       ./run.sh keyboard
        ./run.sh calibrate-servos
        ./run.sh robot [--locomotion] [--config FILE]
   dev     Development shell or command, with the full simulation workspace.
   client  ROS command shell or command, with the shared message types.
   sim     Build the workspace and start Gazebo using the dev image.
           --keyboard also starts locomotion and keyboard control.
+  keyboard  Send walking and turning commands from the workstation.
   calibrate-servos  Open the calibration window for physical servos.
   robot   Build and start the servo node using the client image and local I2C.
           --locomotion also starts kinematics, locomotion and the velocity adapter.
@@ -20,6 +22,11 @@ HELP
 mode=${1:-dev}
 case "$mode" in
     dev|client|sim|robot|calibrate-servos) [[ $# -eq 0 ]] || shift ;;
+    keyboard)
+        [[ $# -eq 1 ]] || fail 'Usage: ./run.sh keyboard'
+        [[ -t 0 && -t 1 ]] || fail 'Keyboard control needs an interactive terminal.'
+        mode=client
+        set -- python3 /usr/local/bin/catixbot-keyboard-control.py ;;
     calibrate)
         if [[ $# -eq 2 && $2 == mode:=hardware ]]; then
             mode=calibrate-servos
@@ -120,7 +127,7 @@ variant=client
 image="catixbot:${variant}-${architecture}"
 signature=$(
     cd -- "$directory"
-    { sha256sum Dockerfile container-entrypoint.sh keyboard-simulation.py robot.launch.py dependencies/package.xml .dockerignore;
+    { sha256sum Dockerfile container-entrypoint.sh keyboard-simulation.py keyboard-control.py robot.launch.py dependencies/package.xml .dockerignore;
       id -u; id -g; } | sha256sum
 )
 signature=${signature%% *}

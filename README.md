@@ -17,55 +17,29 @@ For later sessions, open the existing `docker-compose` directory.
 
 ## On your workstation
 
-Start the simulation:
+Start the simulation with keyboard control:
 
 ```bash
-./run.sh sim
+./run.sh sim --keyboard
 ```
 
 The script prepares the development image, downloads missing project sources,
-builds the packages and opens Gazebo. The robot settles onto the ground.
-On the first run, downloading the image dependencies and building takes longer.
-Press `Ctrl+C` in this terminal to stop it.
-
-For interactive walking and turning, use `./run.sh sim --keyboard`
-(add `--headless` for physics without a window).
+builds the packages, opens Gazebo and waits for the robot to stand. The first
+run takes longer because it prepares the environment.
 Follow the [keyboard instructions](https://github.com/CatixBot/getting-started-guide#run-the-simulation)
-for the keys. This starts Gazebo, stands the robot up and runs locomotion and
-keyboard control together. ROS discovery is limited to the workstation in this
-mode, so the automatic standing command cannot reach a robot on the network.
-Gazebo and locomotion logs are stored in `.workspace/log/keyboard-sim-*`.
+for the keys. Press `Ctrl+C` to close the simulation. Add `--headless` to run
+physics without a window.
 
-For individual joint commands, see the
+For individual joint commands, run `./run.sh sim` and follow the
 [servo instructions](https://github.com/CatixBot/node-servo-control#usage).
-
-To run physics without opening a window, use `./run.sh sim --headless`.
-The graphical mode needs a local Linux desktop with X11/XWayland.
-The [model instructions](https://github.com/CatixBot/3d-printing-model#ros-2-model-preview)
-also explain the RViz preview and CAD files.
+For the RViz viewer with joint sliders, follow the
+[model preview instructions](https://github.com/CatixBot/3d-printing-model#ros-2-model-preview).
 
 ### Locomotion
 
-Build the locomotion package from `docker-compose` before starting Gazebo.
-
-```bash
-./run.sh dev colcon build --packages-up-to catix_kinematics
-```
-
-Start `./run.sh sim` (or `./run.sh sim --headless`).
-Use the [standing pose service](https://github.com/CatixBot/node-servo-control#standing-pose)
-through `./run.sh client` and wait for the robot to stand.
-In another terminal, launch the kinematics and locomotion nodes using the
-same ROS domain.
-
-```bash
-./run.sh dev ros2 launch catix_kinematics locomotion.launch.py
-```
-
-For standing, walking and turning commands, follow the
-[locomotion instructions](https://github.com/CatixBot/KinematicsNode#run-locomotion).
-Run the ROS service commands through `./run.sh client`. The optional
-`enable_cmd_vel:=true` launch argument enables Twist control. For physical
+For manual speed commands, follow the [locomotion instructions](https://github.com/CatixBot/KinematicsNode#run-locomotion).
+To control an already running locomotion stack with its velocity adapter
+enabled, start `./run.sh keyboard` in a separate terminal. For physical
 locomotion, use the Raspberry Pi's [robot mode](#on-the-robot).
 
 ## On the robot
@@ -77,25 +51,11 @@ download this repository as shown above, then start the servo node in its SSH te
 ./run.sh robot
 ```
 
-This uses the lightweight `client` image. It builds the servo package and messages
-on first use and grants the container access to `/dev/i2c-1`.
-I2C must be enabled on the Pi; the guide's first-boot configuration enables it.
-Use this mode when calibrating the servos.
-
-Movement commands are accepted after all eight servos are calibrated. Follow the
-[calibration instructions](https://github.com/CatixBot/node-servo-control#calibration).
-After calibrating, save the values from a second terminal on the Pi:
-
-```bash
-./run.sh client ros2 service call /servo_node/save_calibration std_srvs/srv/Trigger "{}"
-```
-
-`./run.sh robot` loads `calibration/servo-calibration.yaml` on its next start.
-To start with a different calibration file, pass it explicitly:
-
-```bash
-./run.sh robot --config servo-calibration.yaml
-```
+This builds the servo software and gives it access to the I2C bus on the Pi.
+Follow the [calibration instructions](https://github.com/CatixBot/ServoCalibrationTool#servocalibrationtool)
+from your workstation. The **Save on robot** button writes the calibration to
+`calibration/servo-calibration.yaml` in the Pi's `docker-compose` directory.
+The robot loads this file when started again.
 
 After calibration, stop the servo node with `Ctrl+C` and start the complete
 robot control stack on the Pi.
@@ -104,36 +64,46 @@ robot control stack on the Pi.
 ./run.sh robot --locomotion
 ```
 
-This reuses the `client` image and sequential build. It adds the kinematics,
-locomotion and velocity adapter nodes and loads the joint limit configuration
-from `catixbot_description`. That package only installs the model files during
-its build; the client image does not install Gazebo or the graphical tools.
-All control nodes run together on the Pi with real-time clocks. The workstation
-publishes velocity commands. For calibration overrides, you can also use
-`./run.sh robot --locomotion --config servo-calibration.yaml`.
+This starts the servo node, kinematics, locomotion and velocity adapter on the
+Pi without installing the simulator. The workstation sends velocity commands.
 
 Follow the [hardware workflow](https://github.com/CatixBot/getting-started-guide#start-locomotion)
-for standing and keyboard control. Stop locomotion and support the body before
-pressing `Ctrl+C` in the Pi's terminal to stop the stack. The Pi 3B client has
-been tested with Gazebo; full physical robot movement still needs verification.
+for checking the calibration, standing and keyboard control. Stop locomotion
+and support the body before pressing `Ctrl+C` in the Pi's terminal to stop the stack.
 
 If workstation commands cannot reach the robot, run `./run.sh client ros2 node list`
 in the workstation's `docker-compose` directory. If `/servo_node` is missing,
 check that the robot control stack is running on the Pi and both machines are on the
 same local network and ROS domain.
 
-To send commands from the Pi to a simulation on the workstation, use `client`
-with the same ROS domain on both machines. Run this from the `docker-compose`
-directory on the Pi.
+<details>
+<summary>Calibration files and network testing</summary>
+
+After all eight servos have been calibrated, the **Save on robot** button calls
+the following service. You can also call it from a second terminal on the Pi:
+
+```bash
+./run.sh client ros2 service call /servo_node/save_calibration std_srvs/srv/Trigger '{}'
+```
+
+Use `./run.sh robot --config servo-calibration.yaml` or
+`./run.sh robot --locomotion --config servo-calibration.yaml` to load a different
+calibration file. Saving through the service still writes to
+`calibration/servo-calibration.yaml`.
+
+To check communication with the Pi using the simulation, stop the physical
+robot and start `./run.sh sim` on the workstation. Run this from the Pi's
+`docker-compose` directory, using the same ROS domain on both machines:
 
 ```bash
 ./run.sh client ros2 topic pub --once --keep-alive 3 /Catix/Servo \
   catix_messages/msg/ServoState "{servo_index: 0, rotate_angle: 0.03}"
 ```
 
-`--keep-alive 3` keeps the publisher alive for three seconds after sending the
-single command, giving ROS 2 more time to deliver it over Wi-Fi. Run the same
-command with `0.0` in place of `0.03` to return the joint to zero.
+This moves one simulated joint by 0.03 radians. Run the same command with `0.0`
+to return it to zero.
+
+</details>
 
 ## Docker setup and troubleshooting
 
@@ -211,7 +181,7 @@ checkouts on your workstation or connect to the Pi to work with its files.
 | `./run.sh dev` | Development shell with model, servo and locomotion sources and ROS tools |
 | `./run.sh calibrate-servos` | Calibrate the physical servos from the workstation |
 | `./run.sh client` | Command shell with shared message types, without Gazebo |
-| `./run.sh dev COMMAND ...` | Run a development command, such as `colcon test` |
+| `./run.sh dev COMMAND ...` | Run a development command, such as `colcon build` |
 | `./run.sh client COMMAND ...` | Run a ROS command and exit |
 
 Type `exit` to leave a shell. `sim` uses the same image as `dev`; `robot` uses
@@ -232,6 +202,9 @@ Source revision changes do not rebuild the environment image.
 
 Both machines use ROS domain `62` by default. To change it, set `ROS_DOMAIN_ID`
 to the same value when running the launcher on each machine.
+`sim --keyboard` keeps ROS discovery local to the workstation, allowing the
+automatic standing command to reach only local simulation nodes. Gazebo and
+locomotion logs are stored in `.workspace/log/keyboard-sim-*`.
 The script uses the local Docker daemon; run it over SSH on the Pi when needed.
 Docker SSH contexts can still be used to inspect its containers remotely.
 
@@ -240,12 +213,12 @@ Docker SSH contexts can still be used to inspect its containers remotely.
 <details>
 <summary>Launcher tests</summary>
 
-[The tests](test/test_launcher.py) check which sources, files and devices
-`run.sh` passes to Docker. They use a stand-in for Docker and run on the host
-with Python 3.
+[The tests](test/) check which sources, files and devices `run.sh` passes to
+Docker and the keyboard command presets. They run on the host with Python 3 and
+use a stand-in for Docker.
 
 ```bash
-python3 -m unittest discover -s test -p test_launcher.py
+python3 -m unittest discover -s test
 ```
 
 Tests that rely on a particular display or I2C device state skip when that
@@ -254,11 +227,27 @@ condition is absent.
 </details>
 
 <details>
+<summary>ROS 2 package tests</summary>
+
+For example, build and test `catix_kinematics` in the development container:
+
+```bash
+./run.sh dev colcon build --packages-up-to catix_kinematics --cmake-args -DBUILD_TESTING=ON
+./run.sh dev bash -c 'ctest --test-dir build/$(dpkg --print-architecture)/catix_kinematics --output-on-failure'
+```
+
+Build results are separated by architecture, so the test command uses the
+directory for the current machine. Stop any running simulation before running
+package tests.
+
+</details>
+
+<details>
 <summary>Camera streaming and calibration (ROS 2 Foxy)</summary>
 
-The existing camera configurations below use ROS 2 Foxy and are separate from
-the Jazzy environment launched by `run.sh`. They have not been validated with
-the selected Raspberry Pi OS.
+The camera Compose files require ROS 2 Foxy and a camera source providing
+`raspicam2`. The current `node-monocular-camera` repository provides the ROS 1
+package `raspicam_node`.
 
 ### Run the camera node
 
